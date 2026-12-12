@@ -1,0 +1,3 @@
+Yes these are the pictures of the setup and the Thinkercad screenshot.
+And yes the Arduino rig is very messy because of the wiring. But that's just because it uses too many wires.
+It does work though every sensor works and you can read data from it so that's a good thing.

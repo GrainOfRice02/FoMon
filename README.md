@@ -39,3 +39,10 @@ From where i got the Ideas and also what the notebook guide told me to maybe use
 - HC-SR04 Ultrasonic Sensor : https://www.youtube.com/watch?v=M-UKXCUI0rE and https://www.youtube.com/watch?v=2hwrDSVHQ-E
 - RGB LED : https://www.youtube.com/watch?v=qH9JqAYc2_g
 - Pomodoro Timer and Alarm: https://projecthub.arduino.cc/subhan_khan/pomodoro-timer-and-alarm-b009a9
+
+---
+
+Arduino rig & full code done
+I just completed the Arduino rig and the code for almost everything, including the IR remote controls. I already added the two-way serial code for Node-RED (I think so) in the Arduino code, so now I only have to do the Node-RED flow, build the dashboard look, and figure out how I will set this rig up so it can be fully tested.
+
+Added photos of the full rig and the Tinkercad screenshot in the docs folder (plus a quick note about the wiring).
