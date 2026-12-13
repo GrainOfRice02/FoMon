@@ -53,3 +53,10 @@ Working on Node-RED & fixing wiring
 I am currently working on Node-RED and trying to get the data from the Arduino to show up on the dashboard. I ran into some problems with the wiring so I am trying to fix that while testing the flow.
 
 Replaced the old saved webpage with the proper exported flows.json file in the node-red folder.
+
+---
+
+Almost done with Node-RED & cleaner rig update
+I have almost finished the Node-RED flow though some of the data changes I added don't really work yet so I am still working on fixing them. In the next commit i will also fix the LED for focus mode so it actually turns green instead of staying red.
+
+I added a new photo of my rig now that it is a little cleaner and i might add a small wall for the LDR so the LED light doesn't influence the light sensor data.
