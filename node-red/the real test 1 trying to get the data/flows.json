@@ -1,0 +1,283 @@
+[
+    {
+        "id": "d73daf8d344eb854",
+        "type": "tab",
+        "label": "FoMon",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "2119a756ce947242",
+        "type": "serial in",
+        "z": "d73daf8d344eb854",
+        "name": "Ardiuno in",
+        "serial": "1cd81985db3720b6",
+        "x": 260,
+        "y": 300,
+        "wires": [
+            [
+                "eeb7d6519db22814",
+                "b3c41dd8df5f6d46"
+            ]
+        ]
+    },
+    {
+        "id": "eeb7d6519db22814",
+        "type": "debug",
+        "z": "d73daf8d344eb854",
+        "name": "debug 1",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 540,
+        "y": 300,
+        "wires": []
+    },
+    {
+        "id": "b3c41dd8df5f6d46",
+        "type": "function",
+        "z": "d73daf8d344eb854",
+        "name": "read data",
+        "func": "// reset stats button\nif (msg.topic === \"reset_stats\") {\n    flow.set(\"history\", []);\n    flow.set(\"deskSec\", 0);\n    flow.set(\"alarms\", 0);\n    flow.set(\"minDist\", null);\n    flow.set(\"maxDist\", null);\n    flow.set(\"prevState\", \"IDLE\");\n    flow.set(\"alarmTimer\", 0);\n    return [null, null, null, { payload: \"Stats cleared\" }, null, null, null];\n}\n\n// check message format with regex (drop broken lines)\nlet line = String(msg.payload || \"\").trim();\nlet pattern = /^DIST:(\\d+),LDR:(\\d+),SEC:(\\d+),LIMIT:(\\d+),STATE:(IDLE|FOCUS|WARN|ALARM|PAUSED),MUTE:([01]),IR:([0-9A-Fa-f]+)$/;\nlet parts = line.match(pattern);\nif (!parts) return null;\n\nlet dist = parseInt(parts[1]);\nlet ldrRaw = parseInt(parts[2]);\nlet sec = parseInt(parts[3]);\nlet limit = parseInt(parts[4]);\nlet state = parts[5];\nlet muted = (parts[6] === \"1\");\n\n// convert 10-bit light value (0-1023) to % and Volts\nlet lightPct = Math.round((ldrRaw / 1023) * 100);\nlet volts = (ldrRaw * 5.0 / 1023).toFixed(2);\nlet darkLimit = flow.get(\"darkLimit\") || 30;\nlet tooDark = lightPct < darkLimit;\n\n// load saved stats\nlet history = flow.get(\"history\") || [];\nlet deskSec = flow.get(\"deskSec\") || 0;\nlet alarms = flow.get(\"alarms\") || 0;\nlet minDist = flow.get(\"minDist\") || null;\nlet maxDist = flow.get(\"maxDist\") || null;\nlet prevState = flow.get(\"prevState\") || \"IDLE\";\nlet alarmTimer = flow.get(\"alarmTimer\") || 0;\n\nlet timeNow = new Date().toLocaleTimeString();\n\n// last 20 valid readings for rolling average + min/max\nif (dist < 400) {\n    history.push(dist);\n    if (history.length > 20) history.shift();\n    if (!minDist || dist < minDist.val) minDist = { val: dist, time: timeNow };\n    if (!maxDist || dist > maxDist.val) maxDist = { val: dist, time: timeNow };\n}\n\nif (state !== \"IDLE\" && state !== \"PAUSED\") {\n    deskSec += 0.5;\n}\n\n// popup alert when alarm starts or room is too dark\nlet popup = null;\nif (state === \"ALARM\" && prevState !== \"ALARM\") {\n    alarms++;\n    popup = { payload: \"Time is up! Take a break.\", topic: \"FoMon\" };\n} else if (tooDark && state === \"FOCUS\" && sec > 0 && sec % 30 === 0) {\n    popup = { payload: \"Room is dark (\" + lightPct + \"%). Turn on a light!\", topic: \"Low Light\" };\n}\n\n// optional screen lock if alarm is ignored for 20s\nlet lockCmd = null;\nif (state === \"ALARM\" && !muted) {\n    alarmTimer += 0.5;\n    if (alarmTimer === 20) lockCmd = { payload: \"LOCK\" };\n} else {\n    alarmTimer = 0;\n}\n\nlet avg = \"--\";\nif (history.length > 0) {\n    let sum = 0;\n    for (let i = 0; i < history.length; i++) sum += history[i];\n    avg = (sum / history.length).toFixed(1);\n}\n\nflow.set(\"history\", history);\nflow.set(\"deskSec\", deskSec);\nflow.set(\"alarms\", alarms);\nflow.set(\"minDist\", minDist);\nflow.set(\"maxDist\", maxDist);\nflow.set(\"prevState\", state);\nflow.set(\"alarmTimer\", alarmTimer);\n\nlet outBanner = { payload: { state, sec, limit, lightPct, muted } };\nlet outDist = { payload: dist === 999 ? 150 : dist, topic: \"Distance (cm)\" };\nlet outLight = { payload: \"Raw: \" + ldrRaw + \"/1023 | \" + lightPct + \"% (\" + volts + \"V)\" + (tooDark ? \" - TOO DARK\" : \" - OK\") };\nlet outStats = {\n    payload: \"Avg (last 20): \" + avg + \" cm | Total desk: \" + Math.floor(deskSec / 60) + \"m \" + Math.floor(deskSec % 60) + \"s | Alarms: \" + alarms +\n        \" | Min: \" + (minDist ? minDist.val + \"cm @\" + minDist.time : \"--\") +\n        \" | Max: \" + (maxDist ? maxDist.val + \"cm @\" + maxDist.time : \"--\")\n};\nlet outProgress = { payload: Math.min(100, Math.round((sec / limit) * 100)) };\n\nreturn [outBanner, outDist, outLight, outStats, outProgress, popup, lockCmd];",
+        "outputs": 7,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 440,
+        "y": 820,
+        "wires": [
+            [
+                "18f211c88927c81f"
+            ],
+            [
+                "fc9aa09fc1a08e15",
+                "a93b349975e34c07"
+            ],
+            [
+                "2e9c2dfa909d4a50"
+            ],
+            [],
+            [
+                "279d9838972b2dec"
+            ],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "18f211c88927c81f",
+        "type": "ui_template",
+        "z": "d73daf8d344eb854",
+        "group": "81c32b8734aaae8c",
+        "name": "status box",
+        "order": 0,
+        "width": 0,
+        "height": 0,
+        "format": "<div ng-bind-html=\"msg.payload\">\n    <style>\n        .box {\n            padding: 14px;\n            border-radius: 10px;\n            color: white;\n            font-family: sans-serif;\n        }\n    \n        .IDLE {\n            background: #36455e;\n        }\n    \n        .FOCUS {\n            background: #218838;\n        }\n    \n        .WARN {\n            background: #d39e00;\n        }\n    \n        .ALARM {\n            background: #c82333;\n        }\n    \n        .PAUSED {\n            background: #6c757d;\n        }\n    </style>\n    <div class=\"box {{msg.payload.state || 'IDLE'}}\">\n        <h3 style=\"margin:0;\">FoMon: {{msg.payload.state || 'WAITING'}}</h3>\n        <p style=\"margin:6px 0 0 0;\">\n            Time: {{msg.payload.sec || 0}}s / {{msg.payload.limit || 60}}s |\n            Light: {{msg.payload.lightPct || 0}}% |\n            Buzzer: {{msg.payload.muted ? 'Off' : 'On'}}\n        </p>\n    </div>\n</div>",
+        "storeOutMessages": true,
+        "fwdInMessages": true,
+        "resendOnRefresh": true,
+        "templateScope": "local",
+        "className": "",
+        "x": 730,
+        "y": 560,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "fc9aa09fc1a08e15",
+        "type": "ui_gauge",
+        "z": "d73daf8d344eb854",
+        "name": "distance",
+        "group": "c6bd7913c6777fa2",
+        "order": 0,
+        "width": 0,
+        "height": 0,
+        "gtype": "gage",
+        "title": "Distance",
+        "label": "cm",
+        "format": "{{value}}",
+        "min": 0,
+        "max": "150",
+        "colors": [
+            "#00b500",
+            "#e6e600",
+            "#ca3838"
+        ],
+        "seg1": "",
+        "seg2": "",
+        "diff": false,
+        "className": "",
+        "x": 720,
+        "y": 660,
+        "wires": []
+    },
+    {
+        "id": "a93b349975e34c07",
+        "type": "ui_chart",
+        "z": "d73daf8d344eb854",
+        "name": "distance chart",
+        "group": "c6bd7913c6777fa2",
+        "order": 1,
+        "width": 0,
+        "height": 0,
+        "label": "Distance Stats",
+        "chartType": "line",
+        "legend": "false",
+        "xformat": "HH:mm:ss",
+        "interpolate": "linear",
+        "nodata": "",
+        "dot": false,
+        "ymin": "0",
+        "ymax": "150",
+        "removeOlder": 1,
+        "removeOlderPoints": "",
+        "removeOlderUnit": "3600",
+        "cutout": 0,
+        "useOneColor": false,
+        "useUTC": false,
+        "colors": [
+            "#1f77b4",
+            "#aec7e8",
+            "#ff7f0e",
+            "#2ca02c",
+            "#98df8a",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5"
+        ],
+        "outputs": 1,
+        "useDifferentColor": false,
+        "className": "",
+        "x": 740,
+        "y": 700,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "2e9c2dfa909d4a50",
+        "type": "ui_text",
+        "z": "d73daf8d344eb854",
+        "group": "c6bd7913c6777fa2",
+        "order": 2,
+        "width": 0,
+        "height": 0,
+        "name": "desk light",
+        "label": "Desk Light",
+        "format": "{{msg.payload}}",
+        "layout": "row-spread",
+        "className": "",
+        "style": false,
+        "font": "",
+        "fontSize": 16,
+        "color": "#000000",
+        "x": 720,
+        "y": 760,
+        "wires": []
+    },
+    {
+        "id": "279d9838972b2dec",
+        "type": "ui_gauge",
+        "z": "d73daf8d344eb854",
+        "name": "progres",
+        "group": "81c32b8734aaae8c",
+        "order": 1,
+        "width": 0,
+        "height": 0,
+        "gtype": "donut",
+        "title": "Session progres",
+        "label": "%",
+        "format": "{{value}}",
+        "min": 0,
+        "max": "100",
+        "colors": [
+            "#00b500",
+            "#e6e600",
+            "#ca3838"
+        ],
+        "seg1": "",
+        "seg2": "",
+        "diff": false,
+        "className": "",
+        "x": 720,
+        "y": 860,
+        "wires": []
+    },
+    {
+        "id": "1cd81985db3720b6",
+        "type": "serial-port",
+        "name": "",
+        "serialport": "COM3",
+        "serialbaud": "9600",
+        "databits": 8,
+        "parity": "none",
+        "stopbits": 1,
+        "waitfor": "",
+        "dtr": "none",
+        "rts": "none",
+        "cts": "none",
+        "dsr": "none",
+        "newline": "\\n",
+        "bin": "false",
+        "out": "char",
+        "addchar": "",
+        "responsetimeout": 10000
+    },
+    {
+        "id": "81c32b8734aaae8c",
+        "type": "ui_group",
+        "name": "Live",
+        "tab": "6f058fec2cb92401",
+        "order": 1,
+        "disp": true,
+        "width": 6,
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "c6bd7913c6777fa2",
+        "type": "ui_group",
+        "name": "Live",
+        "tab": "594ea98598734078",
+        "order": 1,
+        "disp": true,
+        "width": 6,
+        "collapse": false,
+        "className": ""
+    },
+    {
+        "id": "6f058fec2cb92401",
+        "type": "ui_tab",
+        "name": "Status",
+        "icon": "dashboard",
+        "disabled": false,
+        "hidden": false
+    },
+    {
+        "id": "594ea98598734078",
+        "type": "ui_tab",
+        "name": "Sensors",
+        "icon": "dashboard",
+        "disabled": false,
+        "hidden": false
+    },
+    {
+        "id": "8040badf9f2cca8e",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-node-serialport": "2.0.3",
+            "node-red-dashboard": "3.6.6"
+        }
+    }
+]

@@ -46,3 +46,10 @@ Arduino rig & full code done
 I just completed the Arduino rig and the code for almost everything, including the IR remote controls. I already added the two-way serial code for Node-RED (I think so) in the Arduino code, so now I only have to do the Node-RED flow, build the dashboard look, and figure out how I will set this rig up so it can be fully tested.
 
 Added photos of the full rig and the Tinkercad screenshot in the docs folder (plus a quick note about the wiring).
+
+---
+
+Working on Node-RED & fixing wiring
+I am currently working on Node-RED and trying to get the data from the Arduino to show up on the dashboard. I ran into some problems with the wiring so I am trying to fix that while testing the flow.
+
+Replaced the old saved webpage with the proper exported flows.json file in the node-red folder.
