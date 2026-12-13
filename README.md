@@ -65,3 +65,8 @@ I added a new photo of my rig now that it is a little cleaner and i might add a 
 
 Final Node-RED dashboard done
 I finally finished the Node-RED flow and dashboard. There is still a bit of a delay on the dashboard which is not very nice. I had to change the baud rate to try to make the delay better and I also changed some things in the Arduino code but it didn't really work. Everything works though and I don't have the time left to fix that so I am letting this be the final version.
+
+---
+
+Final Self Assessment
+This project had its fun and bad moments. I think I could have done better if I started earlier but I did have to switch ideas and also got very badly sick. In the end I got it done. It was cool to make the Arduino rig and see the separate parts and sensors work. I had a lot of help from YouTube and forums and my notebook assistant and even after the project review tomorrow I will try to upgrade it and make it better.
