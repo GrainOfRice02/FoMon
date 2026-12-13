@@ -1,8 +1,6 @@
 #include <IRremote.hpp>
 #include <LiquidCrystal.h>
 
-
-// pins
 LiquidCrystal lcd(12, 11, 5, 4, 3, 2);
 
 const int trigPin = 7;
@@ -15,9 +13,9 @@ const int irPin = A1;
 const int buzzerPin = A2;
 
 // remote buttons
-const uint16_t btnPlay = 0x40; // Play and pause
-const uint16_t btnZero = 0x16; // 0 = Stop alarm
-const uint16_t btnOne = 0x0C;  // 1 = Reset timer to 0
+const uint16_t btnPlay = 0x40; // play
+const uint16_t btnZero = 0x16; // 0
+const uint16_t btnOne = 0x0C;  // 1
 
 // settings
 unsigned long maxTime = 60;
@@ -27,24 +25,24 @@ int maxDist = 70;
 int dist = 999;
 int lightVal = 0;
 unsigned long timerSec = 0;
-unsigned long awaySec = 0;
 bool seated = false;
 bool running = true;
 bool muted = false;
 uint16_t lastIr = 0;
 String statusText = "IDLE";
 
-// millis timers
+// timers
 unsigned long lastRead = 0;
 unsigned long lastTick = 0;
 unsigned long lastBlink = 0;
 unsigned long lastUpdate = 0;
+unsigned long lastSend = 0;
 bool blinkOn = false;
 
 String incomingText = "";
 
 void setup() {
-  Serial.begin(9600);
+  Serial.begin(115200);
 
   pinMode(trigPin, OUTPUT);
   pinMode(echoPin, INPUT);
@@ -57,6 +55,7 @@ void setup() {
   lcd.print("FoMon starting..");
 
   IrReceiver.begin(irPin, DISABLE_LED_FEEDBACK);
+  setLed(0, 0, 255);
 }
 
 void loop() {
@@ -65,31 +64,45 @@ void loop() {
   checkSerial();
   checkRemote();
 
-  // read sensors every 250ms
-  if (now - lastRead >= 250) {
+  if (now - lastRead >= 120) {
     lastRead = now;
     dist = getDistance();
     lightVal = analogRead(ldrPin);
+    bool wasSeated = seated;
     seated = (dist > 2 && dist < maxDist);
+
+    if (seated != wasSeated) {
+      updateState();
+      updateOutputs();
+      updateLcd();
+      sendData();
+    }
   }
 
-  // count focus seconds every 1s
   if (now - lastTick >= 1000) {
     lastTick = now;
     updateTimer();
+    updateOutputs();
+    updateLcd();
+    sendData();
   }
 
-  // update LED and buzzer every 400ms
   if (now - lastBlink >= 400) {
     lastBlink = now;
     blinkOn = !blinkOn;
-    updateOutputs();
+    if (statusText == "ALARM") {
+      updateOutputs();
+    }
   }
 
-  // update LCD and send data to Node red every 500ms
-  if (now - lastUpdate >= 500) {
+  // refresh LCD every 250ms
+  if (now - lastUpdate >= 250) {
     lastUpdate = now;
     updateLcd();
+  }
+
+  if (now - lastSend >= 200) {
+    lastSend = now;
     sendData();
   }
 }
@@ -101,7 +114,7 @@ int getDistance() {
   delayMicroseconds(10);
   digitalWrite(trigPin, LOW);
 
-  unsigned long echoTime = pulseIn(echoPin, HIGH, 25000);
+  unsigned long echoTime = pulseIn(echoPin, HIGH, 12000);
   if (echoTime == 0) {
     return 999;
   }
@@ -116,14 +129,18 @@ void checkRemote() {
       if (code != 0) {
         lastIr = code;
         if (code == btnPlay) {
-          running = !running; // Play = Start / Stop
+          running = !running;
         } else if (code == btnZero) {
-          muted = true; // 0 = Stop alarm
+          muted = true;
         } else if (code == btnOne) {
-          timerSec = 0; // 1 = Reset timer
+          timerSec = 0;
           muted = false;
           running = true;
         }
+        updateState();
+        updateOutputs();
+        updateLcd();
+        sendData();
       }
     }
     IrReceiver.resume();
@@ -138,17 +155,15 @@ void updateTimer() {
 
   if (seated) {
     timerSec++;
-    awaySec = 0;
-  } else {
-    awaySec++;
-    // reset timer if away from desk for 15 seconds
-    if (awaySec >= 15) {
-      timerSec = 0;
-      muted = false;
-    }
   }
 
-  if (!seated && timerSec == 0) {
+  updateState();
+}
+
+void updateState() {
+  if (!running) {
+    statusText = "PAUSED";
+  } else if (!seated) {
     statusText = "IDLE";
   } else if (timerSec >= maxTime) {
     statusText = "ALARM";
@@ -166,22 +181,25 @@ void setLed(int r, int g, int b) {
 }
 
 void updateOutputs() {
-  if (statusText == "PAUSED") {
-    setLed(120, 0, 120); // purple = paused/stopped
-    digitalWrite(buzzerPin, LOW);
-  } else if (statusText == "IDLE") {
-    setLed(0, 0, 120); // blue
+  if (statusText == "IDLE") {
+    setLed(0, 0, 255);
     digitalWrite(buzzerPin, LOW);
   } else if (statusText == "FOCUS") {
-    setLed(0, 255, 0); // green
+    setLed(0, 255, 0);
     digitalWrite(buzzerPin, LOW);
   } else if (statusText == "WARN") {
-    setLed(255, 160, 0); // yellow
+    setLed(225, 255, 0);
+    digitalWrite(buzzerPin, LOW);
+  } else if (statusText == "PAUSED") {
+    setLed(100, 0, 150);
     digitalWrite(buzzerPin, LOW);
   } else if (statusText == "ALARM") {
-    if (blinkOn) {
+    if (muted) {
       setLed(255, 0, 0);
-      digitalWrite(buzzerPin, muted ? LOW : HIGH);
+      digitalWrite(buzzerPin, LOW);
+    } else if (blinkOn) {
+      setLed(255, 0, 0);
+      digitalWrite(buzzerPin, HIGH);
     } else {
       setLed(0, 0, 0);
       digitalWrite(buzzerPin, LOW);
@@ -202,6 +220,7 @@ void printTime(unsigned long totalSec) {
 }
 
 void updateLcd() {
+  // top row
   lcd.setCursor(0, 0);
   lcd.print(statusText);
   if (muted)
@@ -215,10 +234,11 @@ void updateLcd() {
   }
   lcd.print("      ");
 
+  // bottom row
   lcd.setCursor(0, 1);
   lcd.print("T:");
   printTime(timerSec);
-  lcd.print("/");
+  lcd.print("|");
   printTime(maxTime);
   lcd.print("   ");
 }
@@ -276,4 +296,9 @@ void handleCommand(String cmd) {
   } else if (name == "DISTMAX" && val >= 15 && val <= 200) {
     maxDist = val;
   }
+
+  updateState();
+  updateOutputs();
+  updateLcd();
+  sendData();
 }

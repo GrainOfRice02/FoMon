@@ -60,3 +60,8 @@ Almost done with Node-RED & cleaner rig update
 I have almost finished the Node-RED flow though some of the data changes I added don't really work yet so I am still working on fixing them. In the next commit i will also fix the LED for focus mode so it actually turns green instead of staying red.
 
 I added a new photo of my rig now that it is a little cleaner and i might add a small wall for the LDR so the LED light doesn't influence the light sensor data.
+
+---
+
+Final Node-RED dashboard done
+I finally finished the Node-RED flow and dashboard. There is still a bit of a delay on the dashboard which is not very nice. I had to change the baud rate to try to make the delay better and I also changed some things in the Arduino code but it didn't really work. Everything works though and I don't have the time left to fix that so I am letting this be the final version.
